@@ -21,6 +21,26 @@ const STUDIO_PAGES = [
    by preview.spec.js rather than swept with the rest. */
 const ALL_PAGES = SITE_PAGES.concat(STUDIO_PAGES);
 
+/* The four root pages sit behind an access gate (js/access.js) that unlocks by
+   exchanging a code with the backend in server.py. CI serves the static site
+   with no backend, so a swept page would otherwise be a login screen with its
+   real content hidden — the same false confidence as sweeping a 404.
+
+   This lifts the lock the way a successful unlock does, and pages.spec.js
+   asserts separately that the lock is there in the first place. If access.js
+   ever changes how it unlocks, the gate test fails and this gets revisited. */
+const GATED_PAGES = ['index.html', 'maturity.html', 'quarters.html', 'roadmap.html'];
+
+async function unlockGate(page) {
+  await page.evaluate(() => {
+    if (!document.body.classList.contains('ks-locked')) return;
+    document.body.classList.remove('ks-locked');
+    document.body.classList.add('ks-unlocked');
+    const gate = document.getElementById('ks-access');
+    if (gate) gate.hidden = true;
+  });
+}
+
 const COMMISSION = {
   client: 'A tier-one retail bank, mid-Atlantic, 14m customers',
   trigger: 'Their model risk committee rejected the third agentic pilot in March',
@@ -174,6 +194,6 @@ const CERTIFY = `(function (ids) {
 const certify = (page, ids) => page.evaluate(`${CERTIFY}(${JSON.stringify(ids)})`);
 
 module.exports = {
-  SITE_PAGES, STUDIO_PAGES, ALL_PAGES, COMMISSION,
+  SITE_PAGES, STUDIO_PAGES, ALL_PAGES, GATED_PAGES, COMMISSION, unlockGate,
   blankEngagement, seed, watch, watchCSP, readCSP, stubAgent, certify
 };

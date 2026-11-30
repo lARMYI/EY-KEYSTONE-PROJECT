@@ -255,11 +255,11 @@ ships; the site itself stays dependency-free.
 cd test && npm ci && npx playwright test
 ```
 
-Fifty-seven checks across nine pages and eight areas. A red build means one of:
+Fifty-eight checks across nine pages and eight areas. A red build means one of:
 
 | Area | What fails the build |
 | --- | --- |
-| `pages` | a console error, a CSP violation, an external request, horizontal overflow at 390px, or a section that never reveals |
+| `pages` | a console error, a CSP violation, an external request, horizontal overflow at 390px, a section that never reveals, a briefing page that leaks content while locked, or a page swept while its content was still hidden |
 | `csp` | `_headers` and any page `<meta>` disagreeing, an inline `<script>`, or an `eval` in studio JS |
 | `spine` | the spine failing validation, a criterion naming an unregistered test, a test that throws or returns an unearned `pass`, or the board deadlocking |
 | `tiers` | a garbled, empty or throwing agent producing anything less than a real Tier 1 draft |
@@ -275,6 +275,13 @@ the specific test that should catch them.
 
 The page list is asserted against the filesystem, so a page added to the repo
 but not to the sweep fails the build rather than going unchecked.
+
+The four briefing pages sit behind the access gate in `js/access.js`, which
+unlocks against the backend in `server.py`. CI serves the static site with no
+backend, so the sweep lifts the lock the way a successful unlock does and then
+holds those pages to a real word count — a page swept while hidden would pass
+every other check while proving nothing. A separate test asserts the gate is
+present and leaks nothing before it is lifted.
 
 On a machine whose network blocks Playwright's browser CDN, point the suite at
 an existing Chromium with `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. CI needs no such

@@ -29,7 +29,26 @@ for (const pagePath of H.ALL_PAGES) {
 
     const response = await page.goto('/' + pagePath, { waitUntil: 'networkidle' });
     expect(response.status(), 'page must exist').toBe(200);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(800);
+    await H.unlockGate(page);
+    await page.waitForTimeout(900);
+
+    /* Sweeping a page whose content is hidden proves nothing, so prove it is
+       showing before judging it. The long briefing pages are held to a real
+       word count because hiding them is exactly what the gate does; the studio
+       pages only have to be non-empty, since build.html legitimately opens on
+       a single Commission question. */
+    const shown = await page.evaluate(() => ({
+      locked: document.body.classList.contains('ks-locked'),
+      text: document.body.innerText.replace(/\s+/g, ' ').trim().length,
+      blocks: document.querySelectorAll('section, main > *').length
+    }));
+    expect(shown.locked, 'the page is still locked').toBe(false);
+    expect(shown.blocks, 'the page rendered blocks').toBeGreaterThan(0);
+    expect(shown.text, 'the page is blank').toBeGreaterThan(120);
+    if (H.GATED_PAGES.indexOf(pagePath) !== -1) {
+      expect(shown.text, 'a gated page swept while still hidden').toBeGreaterThan(2000);
+    }
 
     expect(seen.errors, 'console and page errors').toEqual([]);
     expect(seen.external, 'external requests').toEqual([]);
@@ -41,6 +60,34 @@ for (const pagePath of H.ALL_PAGES) {
     expect(scrollWidth, 'horizontal overflow at 390px').toBeLessThanOrEqual(391);
   });
 }
+
+test('the briefing pages are gated, and the studio pages are not', async ({ page }) => {
+  /* The gate is a real property of the deployed service: these pages must not
+     render their content to someone who has not been let in. */
+  for (const pagePath of H.GATED_PAGES) {
+    await page.goto('/' + pagePath, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(900);
+    const state = await page.evaluate(() => ({
+      locked: document.body.classList.contains('ks-locked'),
+      gate: !!document.getElementById('ks-access'),
+      visible: document.body.innerText.replace(/\s+/g, ' ').trim().length
+    }));
+    expect(state.locked, `${pagePath} must start locked`).toBe(true);
+    expect(state.gate, `${pagePath} must present the access gate`).toBe(true);
+    expect(state.visible, `${pagePath} leaks content while locked`).toBeLessThan(600);
+  }
+
+  /* The studio is a separate app and carries no gate of its own. Stating it
+     here means a change in either direction gets noticed. */
+  await page.goto('/studio/index.html', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  const studio = await page.evaluate(() => ({
+    locked: document.body.classList.contains('ks-locked'),
+    gate: !!document.getElementById('ks-access')
+  }));
+  expect(studio.locked).toBe(false);
+  expect(studio.gate).toBe(false);
+});
 
 test('every section reveals after a full scroll', async ({ page }) => {
   /* Reveal starvation shipped once: sections scrolled past faster than
