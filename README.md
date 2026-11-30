@@ -73,6 +73,245 @@ Three companion pages turn the pitch's "Prove → Scale → Transform" arc into 
 
 Design tokens live in `:root` in `css/keystone.css` — navy ground (`#070A10`), metallic gold (`#E9B84A`), Fraunces for display, Hanken Grotesk for UI, JetBrains Mono for labels.
 
+## Client Build Studio — the method, as an application
+
+`studio/` is a separate app that generalizes the method this pitch site was built
+by, so it can be run for any client and any deliverable. The pitch site is left
+untouched and becomes its **worked example**: every area in the studio links to
+the place in `index.html` (or a supplement) where that move is visible in
+something that shipped.
+
+```
+studio/index.html      the playbook — sections, areas, artifacts, all from the spine
+studio/build.html      the Commission, the Board, the Workbench, the Gate, the makers
+studio/design.html     the design system — tokens, contrast report, graphics gallery
+studio/library.html    lanes, patterns, the criteria catalog, the personas
+studio/publish.html    assembly, the three exports, and the expansion loop
+studio/preview.html    the sandboxed render host (its own CSP; opaque origin)
+studio/css/studio.css  studio components, every rule scoped under .studio-body
+studio/js/cbs-*.js     schema, spine, lanes, patterns, state, graph, render,
+                       gate, agent, tokens, visuals, preview, makers, pdf,
+                       svg2pdf, publish, console, page controllers
+test/                  the browser suite (dev only; nothing here ships)
+```
+
+### The spine
+
+`studio/js/cbs-spine.js` holds the whole method as data: **8 sections → 30 areas →
+64 artifacts → 106 criteria**, plus 6 lanes, 64 patterns and 6 red-team personas.
+Nothing in the HTML is content and nothing in the spine is markup — empty the
+spine and the pages render empty rather than stale. `cbs-schema.js` validates it
+at load on every page (duplicate ids, unknown criterion kinds, dead inputs,
+dependency cycles, criteria naming unregistered tests, areas with nothing that can
+fail) and reports failures in the UI instead of white-screening.
+
+Sections: **Commission · Frame · Ground · Shape · Make · Prove · Publish · Expand.**
+
+### Criteria and the Gate
+
+Three kinds of criterion — **binary** (a yes/no, some auto-tested), **evidence**
+(every claim carries Verified / Proposed / Unsourced), and **review** (a named
+persona must not find the named failure). The Gate certifies an artifact only when
+every binary criterion passes, zero claims are Unsourced, and every persona review
+is resolved; high-severity criteria cannot be waived. Certification mints an
+**Artifact Passport**, and editing a certified artifact withdraws its certification
+automatically.
+
+Two honesty rules are load-bearing here: an auto-test that cannot decide returns
+`unknown` and falls back to a human rather than passing by default, and the
+evidence hash is an FNV-1a **content fingerprint for drift detection**, labelled as
+such — not a cryptographic digest.
+
+### Three-tier generation
+
+| Tier | Mechanism | Available |
+| --- | --- | --- |
+| 1 — Composer | Deterministic: pattern template × commission answers × upstream drafts | Always, offline |
+| 2 — Live agent | `window.claude.complete({messages})` — the same contract `js/keystone-ai.js` uses | When the host provides it |
+| 3 — Prompt pack | Copy a full prompt into any Claude session, paste the JSON back through a validating importer | Always |
+
+Tier 2 output is **merged onto** the Tier 1 draft part by part, so a failed, empty
+or garbled call degrades to a real draft rather than a blank one. Every artifact
+displays the tier that produced it.
+
+### Self-organizing, self-creating
+
+The graph engine (`cbs-graph.js`) prunes scope from the commission answers,
+resolves AND/OR dependency groups, computes readiness **R0–R5**, surfaces exactly
+one **next best action**, and runs `diagnose()` — a self-audit for dead inputs,
+areas that produce nothing, unsourced claims and criteria that never fail.
+
+Expansion has three human-accepted paths: **node proposals** (the agent reads the
+diagnosis and proposes a schema-conforming node; a proposal that would break
+validation is refused, not accepted and apologised for), **draft generation**, and
+**pattern promotion** (a certified artifact becomes a library pattern with its
+criteria attached and its client content stripped). Accepted nodes land in a
+localStorage **overlay** merged over the spine at read time — `cbs-spine.js` is
+never written by the browser.
+
+### What an artifact makes
+
+Prose alone is not a deliverable, so an artifact can carry a real output beside its
+draft. A `makes` field names which, and the Workbench opens the matching maker in a
+second tab next to the Draft:
+
+| `makes` | The maker | What ships |
+| --- | --- | --- |
+| `tokens` | Colour, type scale, spacing, motion, with a live WCAG contrast report | 44 CSS custom properties, embedded in the deliverable |
+| `visual` | 13 figure types — 5 charts, 5 diagrams, 2 brand marks, a UI mockup | SVG, inlined into the deliverable |
+| `code` | HTML + CSS + optional JS, rendered live at 390 / 768 / 1440 | A scoped section in the deliverable, script removed |
+
+`cbs-tokens.js` is the maths — palette ramps, a modular type scale, WCAG 2.1
+relative luminance — and `cbs-visuals.js` is a **spec + renderer registry**: adding
+a figure type means adding a spec shape and a renderer, not a new code path.
+
+The rule that makes agentic graphics safe: **the model never authors markup.** Tier 2
+returns a spec *object*; the spec is validated and clamped locally (unknown kinds
+dropped, dimensions bounded, labels truncated); only then does a local renderer draw
+it with `createElementNS` / `textContent`, and export runs `XMLSerializer` over those
+same nodes — so the exported string is safe by construction rather than by escaping
+discipline. Authored **code** is the one thing that is markup, and it renders only
+inside `preview.html`, never in a studio page.
+
+### The preview frame
+
+`preview.html` is served over http, so it carries **its own** CSP
+(`default-src 'none'; connect-src 'none'`) rather than inheriting the studio's, and
+it is framed with `sandbox="allow-scripts"` and **without** `allow-same-origin`. That
+combination gives it an opaque origin: scripts run, but `localStorage` and the parent
+DOM both throw `SecurityError`. Verified in the test pass, not merely asserted.
+
+Because the origin is opaque, `'self'` matches nothing inside the frame, so its
+runtime is inline — the sandbox, not the CSP, is the boundary doing the work. This
+is also why executable previews needed **no change** to the site's policy: the CSP is
+byte-identical to before, across `_headers` and every `<meta>`.
+
+### Two criteria that stopped being "unknown"
+
+- **`t-contrast-floor`** computes real WCAG ratios over the live token set and names
+  the tightest pair, with a corrected colour when one fails.
+- **`t-responsive`** renders the artifact at a real 390px inside the frame and reads
+  back `scrollWidth`, so "works on mobile" is measured in pixels. It still returns
+  `unknown` when it has never been run — the studio does not pass a test it did not
+  perform.
+
+Two more arrived with the makers: `t-tokens-real` (a token set, not a palette, and
+its contrast holding) and `t-figures-captioned` (every figure states its comparison
+in words). The evidence hash covers maker output too, so editing a chart caption
+after the Gate withdraws the certification exactly as editing prose does.
+
+### Publish
+
+Three outputs: a self-contained **deliverable** in the lane's shape (only certified
+artifacts, with anything omitted named in the certification record),
+**`engagement.json`** (the portable memory, re-importable to the same state), and
+**`BUILD-ORDER.md`** (dependency-ordered build list, design tokens, the criteria as
+acceptance tests, the claim registry, and a prompt per artifact — enough for an
+agentic coding tool to scaffold the full thing). Clipboard is the guaranteed export
+path under this site's CSP; the download button is a feature-detected enhancement.
+
+The deliverable ships in the engagement's own token set, inlines its figures, and
+carries built sections with their CSS scoped to the section so they cannot restyle
+the document around them. Script is removed from built sections on export, and the
+certification record says so rather than dropping it quietly: a deliverable is a
+document that gets forwarded, and the studio preview is where behaviour belongs.
+
+### The PDF
+
+`deliverable.pdf` is written, not printed. `cbs-pdf.js` is a small PDF 1.4 writer
+— objects, xref, content streams, base-14 fonts, exact wrapping from embedded AFM
+width tables — and `cbs-svg2pdf.js` walks the SVG the figure renderers already
+produce and emits path operators, so **charts stay vector in the file**.
+
+Vendoring a PDF library would have meant ~350KB of third-party code in a repo
+whose audit story is the product, and it would still have rasterized the figures.
+Translating the SVG instead means every current and future figure type works in
+PDF with no extra renderer. The translator **throws on any element it does not
+know**, and the suite runs all thirteen kinds through it, so a renderer reaching
+for something new fails the build rather than leaving a blank area in a document
+a client reads.
+
+Figures are re-rendered for paper. The engagement's palette is built against a
+dark ground, and printed on white its muted greys land near 1.5:1 — a chart
+nobody can read. `CBS_TOKENS.printModel()` inverts the lightness relationships,
+keeps the hues, and darkens the accents until they clear the same 4.5:1 floor
+the studio holds itself to.
+
+Two limits, printed in the document itself rather than left for the reader to
+discover:
+
+- **Helvetica.** PDF embeds static font programs; this site's faces are variable
+  woff2, which would need instancing first. The HTML deliverable carries the real
+  typography.
+- **Built sections are named, not laid out.** Rendering HTML and CSS needs a CSS
+  engine. Each one appears as a labelled box pointing at the HTML deliverable.
+
+The print stylesheet stays, and is still the better path when you want the real
+typography and the built sections rendered: print the HTML. The generated file is
+for attaching to an email.
+
+### Verification
+
+`test/` holds a Playwright suite that runs the site the way a contributor does
+— `python3 -m http.server` from the repo root — and `.github/workflows/verify.yml`
+runs it on every push and on pull requests into `main`. Nothing under `test/`
+ships; the site itself stays dependency-free.
+
+```bash
+cd test && npm ci && npx playwright test
+```
+
+Fifty-nine checks across nine pages and eight areas. A red build means one of:
+
+| Area | What fails the build |
+| --- | --- |
+| `pages` | a console error, a CSP violation, an external request, horizontal overflow at 390px, a section that never reveals, a briefing page that leaks content while locked, or a page swept while its content was still hidden |
+| `csp` | `_headers` and any page `<meta>` disagreeing, an inline `<script>`, or an `eval` in studio JS |
+| `spine` | the spine failing validation, a criterion naming an unregistered test, a test that throws or returns an unearned `pass`, or the board deadlocking |
+| `tiers` | a garbled, empty or throwing agent producing anything less than a real Tier 1 draft |
+| `visuals` | a renderer drawing nothing, a hostile spec being honoured rather than clamped, or a chart encoding that misstates its data |
+| `preview` | the frame becoming readable from the parent, or the responsive check passing without measuring |
+| `publish` | an uncertified artifact reaching the deliverable, script surviving the export, or a built section escaping its CSS scope |
+| `pdf` | the file failing to parse, a figure arriving as a raster image, the translator skipping an element instead of refusing it, wrapping that overflows its measure, or a figure printed in the dark-ground palette |
+
+The suite is checked against itself: six deliberate regressions — an external
+image, an unregistered test name, `allow-same-origin` on the preview frame, a
+drifted CSP, disabled script-stripping and a 1200px-wide wrapper — each fail
+the specific test that should catch them.
+
+The page list is asserted against the filesystem, so a page added to the repo
+but not to the sweep fails the build rather than going unchecked.
+
+The four briefing pages sit behind the access gate in `js/access.js`, which
+unlocks against the backend in `server.py`. CI serves the static site with no
+backend, so the sweep lifts the lock the way a successful unlock does and then
+holds those pages to a real word count — a page swept while hidden would pass
+every other check while proving nothing. A separate test asserts the gate is
+present and leaks nothing before it is lifted.
+
+On a machine whose network blocks Playwright's browser CDN, point the suite at
+an existing Chromium with `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. CI needs no such
+variable.
+
+### Running and constraints
+
+Served by the same static host — `python3 -m http.server 8000`, then
+`http://localhost:8000/studio/`. No build step and no external requests; the only
+vendored dependency is three.js r128 (`vendor/three.min.js`), already present, which
+the 3D preview reuses. Every studio page except `preview.html` carries the identical
+`<meta>` CSP as the rest of the site, so `script-src 'self'` holds: no inline
+`<script>`, no `eval`, and a criterion's `test` is the **name** of a registered
+function rather than a string to evaluate. Every node is built with `createElement` /
+`textContent` — there is no `innerHTML` path for engagement text, agent output, or an
+imported file.
+
+**Honest limits.** The generated PDF is set in Helvetica and names its built sections
+rather than laying them out; print the HTML deliverable when you want the real
+typography. The 3D path is a scene renderer over parametric primitives, not a
+modelling tool or a mesh importer. "Live AI interactive" means the studio calls the
+agent and posts new specs into the frame — the frame has `connect-src 'none'` and can
+never call out itself.
+
 ## The briefing agent and its LLM
 
 `js/keystone-ai.js` calls `window.claude.complete({messages})` (the hosted-artifact contract it was designed against, model `claude-haiku-4-5`). When that API is absent — e.g. on a plain static host — the chat UI still loads and degrades gracefully: it replies "The live agent isn't reachable right now" and points the reader at the relevant page section.

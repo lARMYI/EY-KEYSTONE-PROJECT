@@ -1,9 +1,17 @@
+# Secrets and runtime state for the gated service
 .env
 *.env
 !*.env.example
 data/
+keystone_access_codes.txt
+*.log
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/
-keystone_access_codes.txt
-*.log
+
+# Test tooling only — nothing under test/ ships with the site.
+test/node_modules/
+test/playwright-report/
+test/test-results/
