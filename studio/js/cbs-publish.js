@@ -435,7 +435,9 @@
         var V = w.CBS_VISUALS, T = w.CBS_SVG2PDF;
         if (!V || !T) return;
         var node;
-        try { node = V.render(spec.kind, spec); } catch (err) { return; }
+        /* Rendered for paper: the screen palette's muted greys sit at about
+           1.5:1 on white, which is a chart nobody can read. */
+        try { node = V.render(spec.kind, spec, { print: true }); } catch (err) { return; }
         var vb = (node.getAttribute('viewBox') || '').split(/[\s,]+/).map(parseFloat);
         var ratio = (vb.length === 4 && vb[2]) ? vb[3] / vb[2] : 0.56;
         var h = W * ratio;

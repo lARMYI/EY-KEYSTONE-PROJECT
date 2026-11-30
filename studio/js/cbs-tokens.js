@@ -212,6 +212,27 @@
     return { results: results, failed: failed, tightest: tightest, pass: failed.length === 0 };
   }
 
+  /* A light-ground variant of the engagement's palette, for anything printed
+     on white: the screen model's ink and muted are tuned against a dark ground
+     and are close to invisible on paper. Hue and intent are kept; lightness is
+     inverted and the accent is darkened until it clears the same 4.5:1 floor
+     the studio holds itself to. */
+  function printModel(model) {
+    var m = Object.assign(defaults(), model || {});
+    var ground = '#FFFFFF', surface = '#F6F6F4';
+    return Object.assign({}, m, {
+      mode: 'light',
+      ground: ground,
+      surface: surface,
+      ink: '#111111',
+      muted: '#5A5A5A',
+      accent: fixContrast(m.accent, ground, 4.5) || m.accent,
+      support: fixContrast(m.support, ground, 4.5) || m.support,
+      positive: fixContrast(m.positive, ground, 4.5) || m.positive,
+      negative: fixContrast(m.negative, ground, 4.5) || m.negative
+    });
+  }
+
   /* ------------------------------------------------------------ output */
   /* Real CSS custom properties. This string is what ships. */
   function toCSS(model, opts) {
@@ -263,6 +284,7 @@
     derive: derive,
     audit: audit,
     toCSS: toCSS,
+    printModel: printModel,
     ramp: ramp,
     typeScale: typeScale,
     spaceScale: spaceScale,

@@ -215,3 +215,40 @@ test('text wrapping is measured from the font the PDF actually names', async ({ 
   expect(r.widest, 'lines fill the measure rather than breaking early').toBeGreaterThan(140);
   expect(r.bolder, 'bold is wider than regular').toBeGreaterThan(r.helvetica);
 });
+
+test('figures are rendered for paper, not for a dark screen', async ({ page }) => {
+  /* The engagement's palette is built against a dark ground. Printed on white
+     without inversion, the muted greys land near 1.5:1 — a chart nobody can
+     read, which no other assertion here would notice. */
+  await H.seed(page);
+  await page.goto('/studio/publish.html', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(500);
+
+  const r = await page.evaluate(() => {
+    const spec = CBS_VISUALS.composeSpec('chart.bar', { title: 'Pilots cleared', caption: 'Per quarter.' });
+    function colours(opts) {
+      const node = CBS_VISUALS.render('chart.bar', spec, opts);
+      return [...node.querySelectorAll('text')]
+        .map(t => t.getAttribute('fill'))
+        .filter(c => c && c !== 'currentColor');
+    }
+    const print = colours({ print: true });
+    const screenModel = CBS_TOKENS.derive(CBS_STATE.get().tokens).model;
+    const printed = CBS_TOKENS.printModel(CBS_STATE.get().tokens);
+    return {
+      printOnWhite: print.map(c => CBS_TOKENS.contrast(c, '#FFFFFF')),
+      screenInkOnWhite: CBS_TOKENS.contrast(screenModel.ink, '#FFFFFF'),
+      screenMutedOnWhite: CBS_TOKENS.contrast(screenModel.muted, '#FFFFFF'),
+      printAccentOnWhite: CBS_TOKENS.contrast(printed.accent, '#FFFFFF'),
+      printGround: printed.ground
+    };
+  });
+
+  expect(r.screenMutedOnWhite, 'the screen palette really is unreadable on paper').toBeLessThan(4.5);
+  expect(r.printGround).toBe('#FFFFFF');
+  expect(r.printAccentOnWhite, 'the printed accent clears AA on white').toBeGreaterThanOrEqual(4.5);
+  expect(r.printOnWhite.length).toBeGreaterThan(0);
+  for (const ratio of r.printOnWhite) {
+    expect(ratio, 'every label in a printed figure is legible on white').toBeGreaterThanOrEqual(3);
+  }
+});

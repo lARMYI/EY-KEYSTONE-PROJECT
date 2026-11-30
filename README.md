@@ -231,6 +231,12 @@ know**, and the suite runs all thirteen kinds through it, so a renderer reaching
 for something new fails the build rather than leaving a blank area in a document
 a client reads.
 
+Figures are re-rendered for paper. The engagement's palette is built against a
+dark ground, and printed on white its muted greys land near 1.5:1 — a chart
+nobody can read. `CBS_TOKENS.printModel()` inverts the lightness relationships,
+keeps the hues, and darkens the accents until they clear the same 4.5:1 floor
+the studio holds itself to.
+
 Two limits, printed in the document itself rather than left for the reader to
 discover:
 
@@ -255,7 +261,7 @@ ships; the site itself stays dependency-free.
 cd test && npm ci && npx playwright test
 ```
 
-Fifty-eight checks across nine pages and eight areas. A red build means one of:
+Fifty-nine checks across nine pages and eight areas. A red build means one of:
 
 | Area | What fails the build |
 | --- | --- |
@@ -266,7 +272,7 @@ Fifty-eight checks across nine pages and eight areas. A red build means one of:
 | `visuals` | a renderer drawing nothing, a hostile spec being honoured rather than clamped, or a chart encoding that misstates its data |
 | `preview` | the frame becoming readable from the parent, or the responsive check passing without measuring |
 | `publish` | an uncertified artifact reaching the deliverable, script surviving the export, or a built section escaping its CSS scope |
-| `pdf` | the file failing to parse, a figure arriving as a raster image, the translator skipping an element instead of refusing it, or wrapping that overflows its measure |
+| `pdf` | the file failing to parse, a figure arriving as a raster image, the translator skipping an element instead of refusing it, wrapping that overflows its measure, or a figure printed in the dark-ground palette |
 
 The suite is checked against itself: six deliberate regressions — an external
 image, an unregistered test name, `allow-same-origin` on the preview frame, a

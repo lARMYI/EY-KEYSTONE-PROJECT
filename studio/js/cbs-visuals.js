@@ -74,8 +74,11 @@
   }
 
   /* ------------------------------------------------------------- helpers */
-  function palette() {
+  function palette(opts) {
     var model = (w.CBS_STATE && w.CBS_STATE.get().tokens) || null;
+    /* `print` renders against white: the same figure, in the same hues, with
+       the lightness relationships inverted so it is legible on paper. */
+    if (opts && opts.print) return T.derive(T.printModel(model));
     return T.derive(model);
   }
 
@@ -457,8 +460,8 @@
 
   /* Returns an <svg> element. Unknown kinds render an honest placeholder
      rather than throwing or drawing something misleading. */
-  function render(kind, rawSpec) {
-    var p = palette();
+  function render(kind, rawSpec, opts) {
+    var p = palette(opts);
     var s = validate(kind, rawSpec);
     var fn = R[kind];
     var root = svg('svg', {
@@ -479,8 +482,8 @@
   }
 
   /* Serialize for export. Operates on real nodes, so text is already escaped. */
-  function toSVGString(kind, spec) {
-    var node = render(kind, spec);
+  function toSVGString(kind, spec, opts) {
+    var node = render(kind, spec, opts);
     node.setAttribute('xmlns', NS);
     return new w.XMLSerializer().serializeToString(node);
   }
